@@ -1,10 +1,11 @@
 // Precache each complete release. Never remove caches belonging to another game.
 const slug = 'drip-drop-choco';
 const prefix = 'shelf-pwa-' + slug + '-';
-const name = prefix + '654e7a98587e9666-identity-1';
+const name = prefix + '654e7a98587e9666-identity-2';
 const url = file => new URL(file, self.registration.scope).href;
 const entry = url('index.html');
-const files = ['manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'].map(url);
+const manifest = url('manifest.webmanifest');
+const icons = ['icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'].map(url);
 
 async function download() {
   const response = await fetch(entry,{cache:'no-cache',redirect:'error'});
@@ -16,11 +17,23 @@ async function download() {
       !html.trimEnd().endsWith('<!-- ready:'+slug+' -->')) throw Error('Incomplete game');
   return response;
 }
+async function downloadManifest() {
+  const response = await fetch(manifest, {cache: 'reload', redirect: 'error'});
+  if (response.status !== 200) throw Error('Manifest unavailable');
+  const data = await response.clone().json();
+  // An edge cache may still serve the old origin-wide ID during deployment.
+  // An omitted ID defaults to start_url. Explicit IDs resolve from the origin.
+  const start = new URL(data.start_url, manifest);
+  const id = data.id ? new URL(data.id, start.origin).href : start.href;
+  if (start.href !== url('./') || id !== start.href) throw Error('Unexpected game identity');
+  return response;
+}
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
+    const [game, metadata] = await Promise.all([download(), downloadManifest()]);
     const cache = await caches.open(name);
-    const game = await download();
-    await cache.addAll(files.map(f=>new Request(f,{cache:'reload',redirect:'error'})));
+    await cache.addAll(icons.map(f=>new Request(f,{cache:'reload',redirect:'error'})));
+    await cache.put(manifest,metadata);
     await cache.put(entry,game);
     await self.skipWaiting();
   })());
@@ -38,7 +51,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const addr = new URL(req.url);
   addr.search = addr.hash = '';
-  if (files.includes(addr.href)) {
+  if (addr.href === manifest || icons.includes(addr.href)) {
     event.respondWith(caches.open(name).then(async c=>(await c.match(addr.href)) || fetch(req)));
     return;
   }

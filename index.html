@@ -6483,7 +6483,19 @@ return new `+this.key+`();
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" sizes="192x192" type="image/png" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js",{scope:"./",updateViaCache:"none"}).catch(()=>{});</script>
+<script>
+  // A new URL prompts a check even when the browser defers same-URL updates.
+  if ("serviceWorker" in navigator) {
+    const checkForRelease = () => navigator.serviceWorker.register("./sw.js?v=identity-2", {
+      scope: "./",
+      updateViaCache: "none"
+    }).catch(error => {
+      if (navigator.onLine) console.warn("Offline update unavailable", error);
+    });
+    if (navigator.onLine) checkForRelease();
+    window.addEventListener("online", checkForRelease);
+  }
+</script>
 </head>
   <body>
     <div id="game"></div>
